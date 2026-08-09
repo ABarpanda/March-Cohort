@@ -54,6 +54,11 @@ async def global_exception_handler(request: Request, exc: Exception):
 def read_root():
     return {"message": "Welcome to the Om tours API!"}
 
+@app.get("/health")
+@app.head("/health")
+def health_check():
+    return {"status": "ok"}
+
 @app.get("/itinerary/", response_model=dict)
 async def get_itinerary(
     destination: str,
