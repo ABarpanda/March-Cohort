@@ -1,9 +1,9 @@
 from smolagents import CodeAgent, DuckDuckGoSearchTool, tool, Tool
 import datetime
-import requests
+import ast
 from dotenv import load_dotenv
 import os
-import sys
+import re
 import pytz
 import yaml
 from tools.final_answer import FinalAnswerTool
@@ -152,19 +152,44 @@ def get_current_time_in_timezone(timezone: str) -> str:
     except Exception as e:
         return f"Error fetching time for timezone '{timezone}': {str(e)}"
 
-def safe_json_parse(json_str):
+def safe_json_parse(data):
+    # Already parsed
+    if isinstance(data, dict):
+        return data
+
+    if not isinstance(data, str):
+        print(f"Unsupported type: {type(data)}")
+        return None
+
+    data = data.strip()
+
+    # Remove Markdown code fences
+    match = re.search(
+        r"```(?:json)?\s*(.*?)```",
+        data,
+        re.DOTALL | re.IGNORECASE
+    )
+
+    if match:
+        data = match.group(1).strip()
+
+    # Try standard JSON
     try:
-        # First try direct parse
-        return json.loads(json_str)
+        return json.loads(data)
     except json.JSONDecodeError:
-        try:
-            fixed = json_str.replace("\'", '\"')  # Single to double quotes
-            fixed = fixed.replace(",}", "}")    # Remove trailing commas
-            return (fixed)
-        except json.JSONDecodeError as e:
-            print(f"Could not parse JSON. Error: {e}")
-            print(f"Problematic JSON: {json_str[:200]}...")
-            return None
+        pass
+
+    # Try Python dictionary representation
+    try:
+        result = ast.literal_eval(data)
+        if isinstance(result, dict):
+            return result
+    except (ValueError, SyntaxError):
+        pass
+
+    print("Could not parse output.")
+    print(f"Problematic string: {data[:500]}...")
+    return None
 
 def Main(destination, start_date, end_date, number_of_people, purpose, budget, location, mode_of_transport):
 # def Main():
@@ -172,7 +197,7 @@ def Main(destination, start_date, end_date, number_of_people, purpose, budget, l
     final_answer = FinalAnswerTool()
 
     model = OpenRouterApiModel(
-        model_id="google/gemma-4-31b-it:free",
+        model_id="nvidia/nemotron-3.5-super-vl:free",
         temperature=0.5,
         max_tokens=2096,
     )
