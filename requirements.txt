@@ -4,5 +4,5 @@ requests
 ddgs
 fastapi
 uvicorn
-together==1.5.4
+openai
 pytz

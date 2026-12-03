@@ -7,18 +7,18 @@ import sys
 import pytz
 import yaml
 from tools.final_answer import FinalAnswerTool
-from huggingface_hub import InferenceClient
+from openai import OpenAI
 import tools.mytools as mytools
 import json
 from smolagents.models import ChatMessage
 
-class HuggingFaceApiModel:
+class OpenRouterApiModel:
     def __init__(self, model_id: str, temperature: float = 0.7, max_tokens: int = 2048):
         """
-        Hugging Face Inference API model wrapper for text generation, compatible with smolagents' CodeAgent.
+        OpenRouter model wrapper for text generation, compatible with smolagents' CodeAgent.
 
         Args:
-            model_id (str): Hugging Face model ID (e.g., 'Qwen/Qwen3-14B').
+            model_id (str): OpenRouter model ID (e.g., 'qwen/qwen3-14b').
             temperature (float): Sampling temperature (higher = more creative).
             max_tokens (int): Maximum length of the generated output.
         """
@@ -27,13 +27,16 @@ class HuggingFaceApiModel:
         self.max_tokens = max_tokens
 
         load_dotenv()
-        api_key = os.getenv("HF_TOKEN")
+        api_key = os.getenv("openrouter_api_key") or os.getenv("OPENROUTER_API_KEY")
         if not api_key:
             raise ValueError(
-                "HF_TOKEN not found in environment. Check your .env file's key name matches exactly."
+                "openrouter_api_key not found in environment. Check your .env file's key name matches exactly."
             )
-        self.client = InferenceClient(api_key=api_key)
-        print("HuggingFaceApiModel initialised successfully ✅")
+        self.client = OpenAI(
+            api_key=api_key,
+            base_url="https://openrouter.ai/api/v1",
+        )
+        print("OpenRouterApiModel initialised successfully ✅")
 
     def _flatten_content(self, content):
         """
@@ -99,7 +102,7 @@ class HuggingFaceApiModel:
         try:
             chat_messages = self._build_messages(messages)
 
-            # The chat completions API expects `stop`, not `stop_sequences`.
+            # OpenAI-compatible APIs expect `stop`, not `stop_sequences`.
             # `grammar` and `tools_to_call_from` are not forwarded.
             create_kwargs = dict(
                 model=self.model_id,
@@ -113,7 +116,7 @@ class HuggingFaceApiModel:
             response = self.client.chat.completions.create(**create_kwargs)
 
             if not response.choices:
-                raise RuntimeError("Hugging Face API returned no choices.")
+                raise RuntimeError("OpenRouter API returned no choices.")
 
             content = response.choices[0].message.content
             return ChatMessage(role="assistant", content=content)
@@ -121,7 +124,7 @@ class HuggingFaceApiModel:
         except Exception as e:
             # Re-raise rather than returning a fake "Error: ..." string as if
             # it were valid model output, so the real error surfaces.
-            print(f"Error generating output from Hugging Face API: {e}")
+            print(f"Error generating output from OpenRouter API: {e}")
             raise
 
     def generate(self, prompt, **kwargs) -> ChatMessage:
@@ -168,8 +171,8 @@ def Main(destination, start_date, end_date, number_of_people, purpose, budget, l
 
     final_answer = FinalAnswerTool()
 
-    model = HuggingFaceApiModel(
-        model_id="Qwen/Qwen3-14B",
+    model = OpenRouterApiModel(
+        model_id="google/gemma-4-31b-it:free",
         temperature=0.5,
         max_tokens=2096,
     )

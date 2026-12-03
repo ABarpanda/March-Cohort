@@ -6,6 +6,8 @@ from fastapi.responses import JSONResponse
 import uvicorn
 import logging
 import json
+import ast
+import re
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from main import Main
 
@@ -28,19 +30,44 @@ app.add_middleware(
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-def safe_json_parse(json_str):
+def safe_json_parse(data):
+    # Already parsed
+    if isinstance(data, dict):
+        return data
+
+    if not isinstance(data, str):
+        print(f"Unsupported type: {type(data)}")
+        return None
+
+    data = data.strip()
+
+    # Remove Markdown code fences
+    match = re.search(
+        r"```(?:json)?\s*(.*?)```",
+        data,
+        re.DOTALL | re.IGNORECASE
+    )
+
+    if match:
+        data = match.group(1).strip()
+
+    # Try standard JSON
     try:
-        # First try direct parse
-        return json.loads(json_str)
+        return json.loads(data)
     except json.JSONDecodeError:
-        try:
-            fixed = json_str.replace("\'", '\"')
-            fixed = fixed.replace(",}", "}")
-            return json.loads(fixed)
-        except json.JSONDecodeError as e:
-            print(f"Could not parse JSON. Error: {e}")
-            print(f"Problematic JSON: {json_str[:200]}...")
-            return None
+        pass
+
+    # Try Python dictionary representation
+    try:
+        result = ast.literal_eval(data)
+        if isinstance(result, dict):
+            return result
+    except (ValueError, SyntaxError):
+        pass
+
+    print("Could not parse output.")
+    print(f"Problematic string: {data[:500]}...")
+    return None
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
