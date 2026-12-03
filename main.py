@@ -231,23 +231,27 @@ def Main(destination, start_date, end_date, number_of_people, purpose, budget, l
         itenary_json = file.read()
     
     print("Itenary json:", itenary_json)
-    print("Type of itenary json:", type(itenary_json)) #str
+    print("Type of itenary json:", type(itenary_json))
 
     response = agent.run(f"Plan a trip to {destination} for {number_of_people} people from {start_date} to {end_date} and prepare a custom itenary in the given format. They are currently in {location} and want to travel by {mode_of_transport} for {purpose}. Divide the budget of {budget} accordingly.")
-    # GradioUI(agent).launch()
     print("Response from agent:", response)
     print("Type of response:", type(response))
-    print("safe_json_parse response:", safe_json_parse(str(response)))
-    print("Type of safe_json_parse response:", type(safe_json_parse(str(response))))
-    print("Final response:", json.loads(str(safe_json_parse(str(response)))))
-    print("Type of final response:", type(json.loads(str(safe_json_parse(str(response))))))
-    return json.loads(str(safe_json_parse(str(response))))
+
+    if isinstance(response, dict):
+        final_response = response
+    else:
+        final_response = safe_json_parse(str(response))
+
+    print("Final response:", final_response)
+    print("Type of final response:", type(final_response))
+
+    return final_response
 
 if __name__=="__main__":
     Main(
         destination="Goa",
-        start_date="2025-04-01",
-        end_date="2025-04-05",
+        start_date="2027-01-01",
+        end_date="2027-01-02",
         number_of_people=2,
         purpose="vacation",
         budget="20000",
