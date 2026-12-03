@@ -7,24 +7,18 @@ import sys
 import pytz
 import yaml
 from tools.final_answer import FinalAnswerTool
-from together import Together
+from huggingface_hub import InferenceClient
 import tools.mytools as mytools
 import json
 from smolagents.models import ChatMessage
 
-import os
-from dotenv import load_dotenv
-from together import Together
-from smolagents.models import ChatMessage
-
-
-class TogetherApiModel:
+class HuggingFaceApiModel:
     def __init__(self, model_id: str, temperature: float = 0.7, max_tokens: int = 2048):
         """
-        Together AI model wrapper for text generation, compatible with smolagents' CodeAgent.
+        Hugging Face Inference API model wrapper for text generation, compatible with smolagents' CodeAgent.
 
         Args:
-            model_id (str): Together AI model ID (e.g., 'meta-llama/Llama-3.3-70B-Instruct-Turbo').
+            model_id (str): Hugging Face model ID (e.g., 'Qwen/Qwen3-14B').
             temperature (float): Sampling temperature (higher = more creative).
             max_tokens (int): Maximum length of the generated output.
         """
@@ -33,13 +27,13 @@ class TogetherApiModel:
         self.max_tokens = max_tokens
 
         load_dotenv()
-        api_key = os.getenv("TOGETHER_API_KEY") or os.getenv("together_api_key")
+        api_key = os.getenv("HF_TOKEN")
         if not api_key:
             raise ValueError(
-                "TOGETHER_API_KEY not found in environment. Check your .env file's key name matches exactly."
+                "HF_TOKEN not found in environment. Check your .env file's key name matches exactly."
             )
-        self.client = Together(api_key=api_key)
-        print("TogetherApiModel initialised successfully ✅")
+        self.client = InferenceClient(api_key=api_key)
+        print("HuggingFaceApiModel initialised successfully ✅")
 
     def _flatten_content(self, content):
         """
@@ -61,7 +55,7 @@ class TogetherApiModel:
 
     def _build_messages(self, messages):
         """
-        Converts smolagents' message list into Together/OpenAI-style messages,
+        Converts smolagents' message list into OpenAI-style messages,
         preserving each message's role (system/user/assistant) instead of
         collapsing the whole conversation into a single user turn.
         """
@@ -105,9 +99,8 @@ class TogetherApiModel:
         try:
             chat_messages = self._build_messages(messages)
 
-            # Together's API expects `stop`, not `stop_sequences`; it doesn't
-            # support `grammar` or `tools_to_call_from` at all, so those are
-            # deliberately not forwarded.
+            # The chat completions API expects `stop`, not `stop_sequences`.
+            # `grammar` and `tools_to_call_from` are not forwarded.
             create_kwargs = dict(
                 model=self.model_id,
                 messages=chat_messages,
@@ -120,17 +113,15 @@ class TogetherApiModel:
             response = self.client.chat.completions.create(**create_kwargs)
 
             if not response.choices:
-                raise RuntimeError("Together API returned no choices.")
+                raise RuntimeError("Hugging Face API returned no choices.")
 
             content = response.choices[0].message.content
             return ChatMessage(role="assistant", content=content)
 
         except Exception as e:
             # Re-raise rather than returning a fake "Error: ..." string as if
-            # it were valid model output — swallowing this here would make
-            # CodeAgent try to parse the error text as Python code and fail
-            # with a confusing, unrelated error instead of this real one.
-            print(f"Error generating output from Together API: {e}")
+            # it were valid model output, so the real error surfaces.
+            print(f"Error generating output from Hugging Face API: {e}")
             raise
 
     def generate(self, prompt, **kwargs) -> ChatMessage:
@@ -177,10 +168,10 @@ def Main(destination, start_date, end_date, number_of_people, purpose, budget, l
 
     final_answer = FinalAnswerTool()
 
-    model = TogetherApiModel(
-        model_id='meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    model = HuggingFaceApiModel(
+        model_id="Qwen/Qwen3-14B",
         temperature=0.5,
-        max_tokens=2096
+        max_tokens=2096,
     )
 
     with open("prompts.yaml", 'r') as stream:
